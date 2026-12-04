@@ -17,7 +17,7 @@ import avalanche as ava
 import pytest
 from avalanche.integrations import ApiKeyCredential, StaticAccounts, use_accounts
 
-from code_factory import flow
+from code_factory import __version__, flow
 from code_factory.flow import code_factory, draft_plan, implement_change, review_change
 from code_factory.github import (
     IssueText,
@@ -392,3 +392,8 @@ def test_the_factory_will_not_push_over_someone_elses_commit(
     with failed_with("someone else pushed to it"):
         factory.send("pr_updated")
     assert github.branches["factory/issue-42"] == "c-them"
+
+
+def test_the_package_has_a_version() -> None:
+    assert isinstance(__version__, str)
+    assert __version__
