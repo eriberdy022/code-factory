@@ -1,0 +1,26 @@
+[project]
+name = "avalanche-workspace"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "avalanche-ai[agents,claude]>=0.17",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "trampoline-delta>=0.3.4",
+]
+
+[tool.avalanche]
+flow_targets = ["src"]
+
+[tool.uv]
+# Avalanche installs PredictRLM and DSPy. DSPy still declares litellm but calls the main
+# providers directly. Routes served only through LiteLLM (for example bedrock/, vertex_ai/)
+# need this exclusion removed and dspy[litellm] added.
+exclude-dependencies = ["litellm"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
