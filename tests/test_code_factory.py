@@ -12,6 +12,7 @@ import os
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import avalanche as ava
 import pytest
@@ -26,7 +27,7 @@ from code_factory.github import (
     ReviewComment,
     TreeEntry,
 )
-from code_factory.schema import Change, Merged, Plan, Review
+from code_factory.schema import Change, Intake, Issue, Merged, Plan, Review, WorkOrder
 from code_factory.util import run
 
 TICKET = {"repo": "acme/api", "issue": 42}
@@ -392,3 +393,26 @@ def test_the_factory_will_not_push_over_someone_elses_commit(
     with failed_with("someone else pushed to it"):
         factory.send("pr_updated")
     assert github.branches["factory/issue-42"] == "c-them"
+
+
+def test_a_build_entered_again_pushes_on_top_of_its_own_earlier_push(
+    github: FakeGitHub, agent: Agent, tmp_path: Path
+) -> None:
+    # Entry 1 of build pushes, then fails before the pull request is recorded:
+    # the work order entry 2 gets still has no pull request.
+    repository = SimpleNamespace(path=tmp_path)
+    ticket = flow.Ticket(**TICKET)
+    issue = Issue(number=42, title="Bug", body="It breaks.", url="https://x/42")
+    intake = Intake(issue=issue, base_branch="main", base_sha="c0")
+    order = WorkOrder(
+        issue=issue, plan=PLAN, base_branch="main", base_sha="c0", branch="factory/issue-42"
+    )  # fmt: skip
+    flow.download_repository.fn(intake, ticket, repository)
+
+    first = []
+    for _entry in range(2):
+        flow.start_round.fn(order, ticket, repository)
+        first.append(flow.push_change.fn(order, CHANGE, ticket, repository))
+
+    assert github.pushed() == first
+    assert github.files_at(first[1])["app.py"] == b"print(1)\nprint(2)\nprint(3)\n"

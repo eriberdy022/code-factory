@@ -40,6 +40,7 @@ MAX_DIFF_CHARS = 100_000
 READY_LABEL = "factory: ready to merge"
 BASE_TAG = "factory-base"  # the downloaded base commit, in the local repository
 PUSHED_TAG = "factory-pushed"  # the local commit last pushed to GitHub
+PUSHED_FILE = "factory-pushed"  # in .git: the GitHub commit of that last push
 LOCAL_GIT = (
     "git",
     "-c",
@@ -209,6 +210,10 @@ def push_change(
     someone else moved the branch on GitHub since the factory last pushed.
     """
     folder = repository.path
+    # Written by every push, so an entry of build that ran again after an earlier
+    # one pushed and then failed knows that push was the factory's own.
+    record = folder / ".git" / PUSHED_FILE
+    last_push = record.read_text() if record.exists() else None
     run("git", "add", "--all", cwd=folder)
     if run("git", "status", "--porcelain", cwd=folder):
         run(
@@ -221,10 +226,10 @@ def push_change(
         )
 
     # The local commit that matches GitHub's head of the branch, and that head.
-    if order.pull_request is None:
+    if last_push is None:
         since, parent = BASE_TAG, order.base_sha
     else:
-        since, parent = PUSHED_TAG, order.pull_request.head_sha
+        since, parent = PUSHED_TAG, last_push
     head_tree, since_tree = (
         run("git", "rev-parse", f"{ref}^{{tree}}", cwd=folder)
         for ref in ("HEAD", since)
@@ -253,7 +258,7 @@ def push_change(
     head = github.get_branch(ticket.repo, order.branch)
     if head is not None and github.get_commit_tree(ticket.repo, head) == tree:
         pushed = head  # an earlier attempt of this step already pushed it
-    elif head not in (None, parent) or (head is None and order.pull_request):
+    elif head not in (None, parent) or (head is None and last_push):
         raise ava.NonRetryableError(
             f"{order.branch} on GitHub is at {head}, not at the factory's last push "
             f"{parent[:7]}: someone else pushed to it. Move their commits off the "
@@ -266,6 +271,7 @@ def push_change(
         else:
             github.move_branch(ticket.repo, order.branch, pushed)
     run("git", "tag", "--force", PUSHED_TAG, "HEAD", cwd=folder)
+    record.write_text(pushed)
     return pushed
 
 
